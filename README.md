@@ -2,10 +2,19 @@
 
 [![Playwright CI](https://github.com/iamritaferraz/playwright-api-ui-testing/actions/workflows/playwright.yml/badge.svg)](https://github.com/iamritaferraz/playwright-api-ui-testing/actions/workflows/playwright.yml)
 
-## Portfolio profile
+## Project overview
 
-This project demonstrates QA automation focused on API and UI testing with
-Playwright.
+This portfolio project demonstrates the **QA Analyst** profile through
+automated testing of an API and a web interface.
+
+- **QA focus:** Check expected behavior, response statuses, JSON data, and user
+  interactions, then use the results as evidence.
+- **Tools:** Playwright runs the API and browser UI tests. GitHub Actions runs
+  the suite automatically on pushes and pull requests.
+- **Coverage:** Nine API scenarios exercise Restful Booker; four UI flows
+  exercise TodoMVC.
+- **Results:** Each run produces test results and a downloadable HTML report
+  that makes failures easier to investigate.
 
 ## What is tested
 
@@ -32,16 +41,15 @@ After a test run, open the HTML report locally with `npm run report`.
 - **HTML report:** Download the `playwright-report-<run_number>` artifact from that run's **Artifacts** section. Reports are retained for 30 days. The report for these local test runs can also be opened with `npm run report`.
 - **Bugs found:** No product bugs identified by the current checks. See [Issues](https://github.com/iamritaferraz/playwright-api-ui-testing/issues) for tracked findings.
 
-The CI result and downloadable report will appear after the workflow is pushed and its first run completes.
-
 ## Testing decisions
 
-I prioritized reservation CRUD and search because incorrect or missing booking
-data can affect operations and cost money. The tests also check health and
-authentication, since clients depend on those behaviors to use the API safely.
-The TodoMVC flows cover creating, completing, filtering, and deleting tasks.
-Playwright locators target the controls and task rows; web-first assertions
-wait for the expected UI state instead of relying on fixed delays.
-Each API scenario creates its own uniquely named booking when needed, and each
-UI test gets an isolated browser context, so tests do not rely on execution order
-or share application state.
+- **Reservations:** I prioritized CRUD and search because incorrect or missing
+  booking data can affect operations and cost money.
+- **API reliability:** Health and authentication checks cover behaviors clients
+  depend on to use the API safely.
+- **User behavior:** TodoMVC flows cover creating, completing, filtering, and
+  deleting tasks. Playwright locators and auto-waiting assertions verify the UI
+  without fixed delays.
+- **Test isolation:** Each API scenario creates unique booking data when needed,
+  and each UI test gets an isolated browser context. Tests don't depend on
+  execution order or share application state.
