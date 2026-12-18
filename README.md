@@ -4,8 +4,8 @@
 
 ## Project overview
 
-This portfolio project demonstrates the **QA Analyst** profile through
-automated testing of an API and a web interface.
+This portfolio project demonstrates automated API and UI testing with
+Playwright, from isolated test design to CI results and HTML reports.
 
 - **QA focus:** Check expected behavior, response statuses, JSON data, and user
   interactions, then use the results as evidence.
@@ -39,11 +39,7 @@ After a test run, open the HTML report locally with `npm run report`.
 
 - **Latest CI result:** [View Playwright workflow runs](https://github.com/iamritaferraz/playwright-api-ui-testing/actions/workflows/playwright.yml). Open the newest run to see its test result.
 - **HTML report:** Download the `playwright-report-<run_number>` artifact from that run's **Artifacts** section. Reports are retained for 30 days. The report for these local test runs can also be opened with `npm run report`.
-- **Bugs found in the external API:**
-  - **API-01 — Missing required fields:** `POST /booking` with `{"firstname":"Incomplete"}` returns HTTP 500. Expected: a 4xx validation response and no booking created.
-  - **API-02 — Invalid dates accepted:** `POST /booking` with invalid check-in and check-out strings returns HTTP 200 and malformed date values. Expected: a 4xx validation response and no booking created.
-
-  Both are documented as expected-failure tests in the [API test file](tests/api/booking.spec.ts); the CI HTML report records the observed results.
+- **Bug reports:** [API-01 — Missing required fields return HTTP 500](bug-reports/API-01-missing-required-fields.md) and [API-02 — Invalid dates are accepted](bug-reports/API-02-invalid-dates-accepted.md). Both have expected-failure checks in the [API test file](tests/api/booking.spec.ts); the CI HTML report records the observed results.
 
 ## Testing decisions
 
