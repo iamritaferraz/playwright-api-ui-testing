@@ -19,6 +19,12 @@ test('adds a task to the TodoMVC list', async ({ page }) => {
   await addTodo(page, 'Review the booking details');
 });
 
+test('does not add an empty task', async ({ page }) => {
+  await page.getByPlaceholder('What needs to be done?').press('Enter');
+
+  await expect(page.locator('.todo-list li')).toHaveCount(0);
+});
+
 test('marks a task as completed', async ({ page }) => {
   const todo = await addTodo(page, 'Confirm the reservation');
 
@@ -26,6 +32,17 @@ test('marks a task as completed', async ({ page }) => {
 
   await expect(todo).toHaveClass(/completed/);
   await expect(todo.locator('input.toggle')).toBeChecked();
+});
+
+test('reactivates a completed task', async ({ page }) => {
+  const todo = await addTodo(page, 'Confirm the reservation');
+  const checkbox = todo.locator('input.toggle');
+
+  await checkbox.check();
+  await checkbox.uncheck();
+
+  await expect(todo).not.toHaveClass(/completed/);
+  await expect(checkbox).not.toBeChecked();
 });
 
 test('edits an existing task', async ({ page }) => {
@@ -69,6 +86,15 @@ test('clears completed tasks without removing active tasks', async ({ page }) =>
 
   await expect(completedTodo).toHaveCount(0);
   await expect(activeTodo).toBeVisible();
+});
+
+test('keeps a task after reloading the page', async ({ page }) => {
+  const task = 'Review the stored reservation';
+  await addTodo(page, task);
+
+  await page.reload();
+
+  await expect(page.locator('.todo-list li').filter({ hasText: task })).toBeVisible();
 });
 
 test('deletes a task from the list', async ({ page }) => {
