@@ -28,6 +28,23 @@ test('marks a task as completed', async ({ page }) => {
   await expect(todo.locator('input.toggle')).toBeChecked();
 });
 
+test('edits an existing task', async ({ page }) => {
+  const originalTitle = 'Confirm the guest details';
+  const updatedTitle = 'Confirm the guest arrival time';
+  const todo = await addTodo(page, originalTitle);
+
+  await todo.locator('label').dblclick();
+
+  const editor = todo.locator('input.edit');
+  await expect(editor).toBeVisible();
+  await editor.fill(updatedTitle);
+  await editor.press('Enter');
+
+  const updatedTodo = page.locator('.todo-list li').filter({ hasText: updatedTitle });
+  await expect(updatedTodo).toContainText(updatedTitle);
+  await expect(page.getByText(originalTitle)).toHaveCount(0);
+});
+
 test('filters the list to show completed tasks', async ({ page }) => {
   const completedTask = 'Check in the guest';
   const activeTask = 'Prepare the room';
@@ -41,6 +58,17 @@ test('filters the list to show completed tasks', async ({ page }) => {
   await expect(visibleTodos).toHaveCount(1);
   await expect(visibleTodos.first()).toContainText(completedTask);
   await expect(page.getByText(activeTask)).toHaveCount(0);
+});
+
+test('clears completed tasks without removing active tasks', async ({ page }) => {
+  const completedTodo = await addTodo(page, 'Archive the old reservation');
+  const activeTodo = await addTodo(page, 'Prepare the new reservation');
+
+  await completedTodo.locator('input.toggle').check();
+  await page.getByRole('button', { name: 'Clear completed' }).click();
+
+  await expect(completedTodo).toHaveCount(0);
+  await expect(activeTodo).toBeVisible();
 });
 
 test('deletes a task from the list', async ({ page }) => {

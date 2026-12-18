@@ -11,7 +11,7 @@ automated testing of an API and a web interface.
   interactions, then use the results as evidence.
 - **Tools:** Playwright runs the API and browser UI tests. GitHub Actions runs
   the suite automatically on pushes and pull requests.
-- **Coverage:** Nine API scenarios exercise Restful Booker; four UI flows
+- **Coverage:** Eleven API scenarios exercise Restful Booker; six UI flows
   exercise TodoMVC.
 - **Results:** Each run produces test results and a downloadable HTML report
   that makes failures easier to investigate.
@@ -20,8 +20,8 @@ automated testing of an API and a web interface.
 
 | Target | Test type | What the test verifies |
 | --- | --- | --- |
-| [Restful Booker API](https://restful-booker.herokuapp.com/apidoc/index.html) | API (9 scenarios) | Checks health, list/search, create/read, unknown IDs, authentication, full and partial updates, and deletion—including response statuses and JSON data. |
-| [TodoMVC](https://demo.playwright.dev/todomvc/#/) | UI (4 flows) | Adds, completes, filters, and deletes tasks using the interface. |
+| [Restful Booker API](https://restful-booker.herokuapp.com/apidoc/index.html) | API (11 scenarios) | Checks health, list/search by names and dates, create/read, unknown IDs, authenticated and rejected updates, full and partial updates, and deletion—including response statuses and JSON data. |
+| [TodoMVC](https://demo.playwright.dev/todomvc/#/) | UI (6 flows) | Adds, completes, edits, filters, clears completed, and deletes tasks using the interface. |
 
 ## Run locally
 

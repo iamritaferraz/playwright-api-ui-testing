@@ -22,7 +22,7 @@ function makeBooking(): Booking {
     totalprice: 350,
     depositpaid: true,
     bookingdates: {
-      checkin: '2027-01-05',
+      checkin: '2027-01-06',
       checkout: '2027-01-10',
     },
     additionalneeds: 'Breakfast',
@@ -96,6 +96,21 @@ test('GET /booking filters results by first and last name', async ({ request }) 
   expect(results).toContainEqual({ bookingid: created.id });
 });
 
+test('GET /booking filters results by stay dates', async ({ request }) => {
+  const created = await createBooking(request);
+
+  const response = await request.get('/booking', {
+    params: {
+      checkin: '2027-01-05',
+      checkout: created.booking.bookingdates.checkout,
+    },
+  });
+
+  expect(response.status()).toBe(200);
+  const results: Array<{ bookingid: number }> = await response.json();
+  expect(results).toContainEqual({ bookingid: created.id });
+});
+
 test('GET /booking/:id returns 404 for an unknown booking', async ({ request }) => {
   const response = await request.get('/booking/0');
 
@@ -119,6 +134,21 @@ test('PUT /booking/:id replaces a booking when authenticated', async ({ request 
   const getResponse = await request.get(`/booking/${created.id}`);
   expect(getResponse.status()).toBe(200);
   expect(await getResponse.json()).toEqual(updatedBooking);
+});
+
+test('PUT /booking/:id rejects an update without authentication', async ({ request }) => {
+  const created = await createBooking(request);
+  const attemptedUpdate = { ...created.booking, firstname: 'Unauthorized' };
+
+  const response = await request.put(`/booking/${created.id}`, {
+    data: attemptedUpdate,
+  });
+
+  expect(response.status()).toBe(403);
+
+  const getResponse = await request.get(`/booking/${created.id}`);
+  expect(getResponse.status()).toBe(200);
+  expect(await getResponse.json()).toEqual(created.booking);
 });
 
 test('PATCH /booking/:id changes only the supplied booking field', async ({ request }) => {
