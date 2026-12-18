@@ -1,9 +1,24 @@
-import { expect, test } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+import { expect, test, type APIRequestContext } from '@playwright/test';
 
-test('creates a booking and retrieves the same booking by ID', async ({ request }) => {
-  const booking = {
-    firstname: 'Ada',
-    lastname: 'Lovelace',
+type Booking = {
+  firstname: string;
+  lastname: string;
+  totalprice: number;
+  depositpaid: boolean;
+  bookingdates: {
+    checkin: string;
+    checkout: string;
+  };
+  additionalneeds: string;
+};
+
+function makeBooking(): Booking {
+  const suffix = randomUUID().replaceAll('-', '').slice(0, 12);
+
+  return {
+    firstname: 'Playwright',
+    lastname: `Booking${suffix}`,
     totalprice: 350,
     depositpaid: true,
     bookingdates: {
@@ -12,15 +27,135 @@ test('creates a booking and retrieves the same booking by ID', async ({ request 
     },
     additionalneeds: 'Breakfast',
   };
+}
 
-  const createResponse = await request.post('/booking', { data: booking });
-  expect(createResponse.status()).toBe(200);
+async function createBooking(request: APIRequestContext, booking = makeBooking()) {
+  const response = await request.post('/booking', { data: booking });
+  expect(response.status()).toBe(200);
 
-  const created = await createResponse.json();
-  expect(created.bookingid).toEqual(expect.any(Number));
-  expect(created.booking).toEqual(booking);
+  const result: { bookingid: number; booking: Booking } = await response.json();
+  expect(result.bookingid).toEqual(expect.any(Number));
+  expect(result.booking).toEqual(booking);
 
-  const getResponse = await request.get(`/booking/${created.bookingid}`);
+  return { id: result.bookingid, booking };
+}
+
+async function getAuthToken(request: APIRequestContext) {
+  const response = await request.post('/auth', {
+    data: { username: 'admin', password: 'password123' },
+  });
+  expect(response.status()).toBe(200);
+
+  const result: { token: string } = await response.json();
+  expect(result.token).toEqual(expect.any(String));
+
+  return result.token;
+}
+
+test('GET /ping reports that the API is healthy', async ({ request }) => {
+  const response = await request.get('/ping');
+
+  expect(response.status()).toBe(201);
+  expect(await response.text()).toBe('Created');
+});
+
+test('GET /booking returns a JSON list of booking IDs', async ({ request }) => {
+  const created = await createBooking(request);
+  const response = await request.get('/booking');
+
+  expect(response.status()).toBe(200);
+  const bookings: Array<{ bookingid: number }> = await response.json();
+  expect(bookings).toContainEqual({ bookingid: created.id });
+});
+
+test('POST /booking creates a booking and returns its ID and data', async ({ request }) => {
+  await createBooking(request);
+});
+
+test('GET /booking/:id returns the created booking as JSON', async ({ request }) => {
+  const created = await createBooking(request);
+
+  const response = await request.get(`/booking/${created.id}`);
+
+  expect(response.status()).toBe(200);
+  expect(await response.json()).toEqual(created.booking);
+});
+
+test('GET /booking filters results by first and last name', async ({ request }) => {
+  const created = await createBooking(request);
+
+  const response = await request.get('/booking', {
+    params: {
+      firstname: created.booking.firstname,
+      lastname: created.booking.lastname,
+    },
+  });
+
+  expect(response.status()).toBe(200);
+  const results: Array<{ bookingid: number }> = await response.json();
+  expect(results).toContainEqual({ bookingid: created.id });
+});
+
+test('GET /booking/:id returns 404 for an unknown booking', async ({ request }) => {
+  const response = await request.get('/booking/0');
+
+  expect(response.status()).toBe(404);
+  expect(await response.text()).toBe('Not Found');
+});
+
+test('PUT /booking/:id replaces a booking when authenticated', async ({ request }) => {
+  const created = await createBooking(request);
+  const token = await getAuthToken(request);
+  const updatedBooking = { ...created.booking, firstname: 'Updated' };
+
+  const response = await request.put(`/booking/${created.id}`, {
+    headers: { Cookie: `token=${token}` },
+    data: updatedBooking,
+  });
+
+  expect(response.status()).toBe(200);
+  expect(await response.json()).toEqual(updatedBooking);
+
+  const getResponse = await request.get(`/booking/${created.id}`);
   expect(getResponse.status()).toBe(200);
-  expect(await getResponse.json()).toEqual(booking);
+  expect(await getResponse.json()).toEqual(updatedBooking);
+});
+
+test('PATCH /booking/:id changes only the supplied booking field', async ({ request }) => {
+  const created = await createBooking(request);
+  const token = await getAuthToken(request);
+  const updatedFirstname = 'PartiallyUpdated';
+
+  const response = await request.patch(`/booking/${created.id}`, {
+    headers: { Cookie: `token=${token}` },
+    data: { firstname: updatedFirstname },
+  });
+
+  expect(response.status()).toBe(200);
+  expect(await response.json()).toEqual({
+    ...created.booking,
+    firstname: updatedFirstname,
+  });
+
+  const getResponse = await request.get(`/booking/${created.id}`);
+  expect(getResponse.status()).toBe(200);
+  expect(await getResponse.json()).toEqual({
+    ...created.booking,
+    firstname: updatedFirstname,
+  });
+});
+
+test('DELETE /booking/:id removes an authenticated booking', async ({ request }) => {
+  const created = await createBooking(request);
+  const token = await getAuthToken(request);
+
+  const deleteResponse = await request.delete(`/booking/${created.id}`, {
+    headers: { Cookie: `token=${token}` },
+  });
+
+  expect(deleteResponse.status()).toBe(201);
+  expect(await deleteResponse.text()).toBe('Created');
+
+  const getResponse = await request.get(`/booking/${created.id}`);
+  expect(getResponse.status()).toBe(404);
 });

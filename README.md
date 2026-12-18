@@ -11,8 +11,8 @@ Playwright.
 
 | Target | Test type | What the test verifies |
 | --- | --- | --- |
-| [Restful Booker API](https://restful-booker.herokuapp.com/apidoc/index.html) | API | Creates a booking, checks the response and ID, then retrieves the booking and verifies its data matches the request. |
-| [TodoMVC](https://demo.playwright.dev/todomvc/#/) | UI | Adds a task through the interface and verifies it appears in the list. |
+| [Restful Booker API](https://restful-booker.herokuapp.com/apidoc/index.html) | API (9 scenarios) | Checks health, list/search, create/read, unknown IDs, authentication, full and partial updates, and deletion—including response statuses and JSON data. |
+| [TodoMVC](https://demo.playwright.dev/todomvc/#/) | UI (4 flows) | Adds, completes, filters, and deletes tasks using the interface. |
 
 ## Run locally
 
@@ -36,7 +36,12 @@ The CI result and downloadable report will appear after the workflow is pushed a
 
 ## Testing decisions
 
-I prioritized creating and retrieving a reservation because incorrect or missing
-booking data can affect operations and cost money. The UI test covers the basic
-task-creation flow, giving the project a first check of user interaction as
-well as API behavior.
+I prioritized reservation CRUD and search because incorrect or missing booking
+data can affect operations and cost money. The tests also check health and
+authentication, since clients depend on those behaviors to use the API safely.
+The TodoMVC flows cover creating, completing, filtering, and deleting tasks.
+Playwright locators target the controls and task rows; web-first assertions
+wait for the expected UI state instead of relying on fixed delays.
+Each API scenario creates its own uniquely named booking when needed, and each
+UI test gets an isolated browser context, so tests do not rely on execution order
+or share application state.
