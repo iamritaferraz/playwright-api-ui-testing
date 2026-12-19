@@ -69,19 +69,25 @@ await writeFile(`${outputDirectory}/history.json`, `${JSON.stringify(history, nu
 
 const chartWidth = 760;
 const chartHeight = 180;
-const points = history
-  .map((run, index) => {
-    const x = history.length === 1 ? chartWidth / 2 : (index / (history.length - 1)) * chartWidth;
-    const y = chartHeight - (Number(run.passRate) / 100) * chartHeight;
-    return `${x.toFixed(1)},${y.toFixed(1)}`;
-  })
-  .join(' ');
-
 const escapeHtml = (value) =>
   String(value).replace(/[&<>"']/g, (character) => {
     const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
     return entities[character];
   });
+
+const chartPoints = history.map((run, index) => {
+  const x = history.length === 1 ? chartWidth / 2 : (index / (history.length - 1)) * chartWidth;
+  const y = chartHeight - 10 - (Number(run.passRate) / 100) * (chartHeight - 20);
+  return { x, y, run };
+});
+const points = chartPoints.map(({ x, y }) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+const markers = chartPoints
+  .map(
+    ({ x, y, run }) => `<circle class="trend-point" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5">
+        <title>${escapeHtml(run.branch)} ${escapeHtml(run.passRate)}% pass rate</title>
+      </circle>`,
+  )
+  .join('\n');
 
 const rows = [...history]
   .reverse()
@@ -112,6 +118,7 @@ const html = `<!doctype html>
     svg { display: block; width: 100%; height: auto; overflow: visible; }
     .axis { stroke: #d0d7de; stroke-width: 1; }
     .trend { fill: none; stroke: #0969da; stroke-width: 3; }
+    .trend-point { fill: #0969da; stroke: white; stroke-width: 2; }
     table { border-collapse: collapse; width: 100%; }
     th, td { border-bottom: 1px solid #d8dee4; padding: .6rem; text-align: left; }
     th { background: #f6f8fa; }
@@ -127,7 +134,9 @@ const html = `<!doctype html>
       <line class="axis" x1="0" y1="${chartHeight / 2}" x2="${chartWidth}" y2="${chartHeight / 2}"></line>
       <line class="axis" x1="0" y1="${chartHeight}" x2="${chartWidth}" y2="${chartHeight}"></line>
       <polyline class="trend" points="${points}"></polyline>
+      ${markers}
     </svg>
+    ${history.length === 1 ? '<p>A point represents the first recorded run; a trend line appears as more runs are recorded.</p>' : ''}
     <p>Runs are retained in <a href="history.json">history.json</a>.</p>
   </section>
   <h2>Run history</h2>
