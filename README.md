@@ -62,8 +62,9 @@ npx playwright test tests/ui/todomvc.spec.ts --project=mobile-chromium
 - Chromium runs the API suite once. TodoMVC runs in Chromium, Firefox, WebKit,
   and a mobile Chromium viewport.
 - Booking, booking-ID list, and authentication responses are checked against
-  JSON Schemas. The UI suite runs axe-core WCAG 2.1 A/AA checks and screenshot
-  comparisons for empty and mixed-task states.
+  JSON Schemas. The UI suite runs axe-core WCAG 2.1 A/AA checks across
+  interactive task states and screenshot comparisons for empty and mixed-task
+  states.
 - Live third-party demo services remain the source of truth for integration
   checks. External availability or behavior may therefore affect a run.
 
@@ -78,6 +79,7 @@ npx playwright test tests/ui/todomvc.spec.ts --project=mobile-chromium
   → Pages → Build and deployment → Source** to **GitHub Actions** so the
   workflow can publish the trend dashboard at
   `https://iamritaferraz.github.io/playwright-api-ui-testing/`.
+  This also avoids the legacy branch-based Jekyll deployment workflow.
 - Pull requests do not publish Pages or require deployment permissions.
 - After running tests locally, `npm run qa:trend` builds `site/index.html` from
   the latest JSON result and available history.

@@ -223,24 +223,59 @@ test('uses accessible names for task controls', async ({ page }) => {
   await expect(page.getByRole('link', { name: 'Completed' })).toBeVisible();
 });
 
-// Scans the initial page for WCAG 2.1 A/AA accessibility violations.
-test('has no automated WCAG 2.1 A/AA accessibility violations', async ({ page }) => {
-  const results = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-    .analyze();
+// Scans initial, task, completion, filter, edit, and cleared states for WCAG 2.1 A/AA violations.
+test('has no automated WCAG 2.1 A/AA accessibility violations across task states', async ({ page }) => {
+  const findings: Array<{
+    state: string;
+    id: string;
+    impact: string | null;
+    description: string;
+    elements: Array<{ target: string[]; failureSummary: string | null }>;
+  }> = [];
+  const scan = async (state: string) => {
+    const results = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+      .analyze();
+
+    findings.push(
+      ...results.violations.map(({ id, impact, description, nodes }) => ({
+        state,
+        id,
+        impact,
+        description,
+        elements: nodes.map(({ target, failureSummary }) => ({ target, failureSummary })),
+      })),
+    );
+  };
+
+  await scan('initial');
+  const todo = await addTodo(page, 'Accessibility state example');
+  await scan('active task');
+
+  await todo.locator('input.toggle').check();
+  await scan('completed task');
+
+  await page.getByRole('link', { name: 'Active' }).click();
+  await scan('active filter');
+  await page.getByRole('link', { name: 'Completed' }).click();
+  await scan('completed filter');
+
+  await todo.locator('label').dblclick();
+  const editor = todo.locator('input.edit');
+  await expect(editor).toBeVisible();
+  await scan('edit mode');
+  await editor.fill('Edited accessibility example');
+  await editor.press('Enter');
+  await scan('edited completed task');
+
+  await page.getByRole('button', { name: 'Clear completed' }).click();
+  await scan('after clearing completed task');
 
   test.fail(
-    results.violations.length > 0,
-    'The public TodoMVC demo currently has a documented WCAG color-contrast issue.',
+    findings.length > 0,
+    'The public TodoMVC demo currently has documented WCAG color-contrast issues.',
   );
-  expect(
-    results.violations.map(({ id, impact, description, nodes }) => ({
-      id,
-      impact,
-      description,
-      elements: nodes.map(({ target, failureSummary }) => ({ target, failureSummary })),
-    })),
-  ).toEqual([]);
+  expect(findings).toEqual([]);
 });
 
 // Compares the layout with both active and completed tasks against its visual baseline.
