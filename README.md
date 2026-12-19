@@ -32,7 +32,8 @@ the comments and test titles in the linked spec files for each individual case;
 `npx playwright test --list` shows each case expanded by project.
 
 See the [QA test plan](docs/test-plan.md) for scope, risk, environments,
-execution criteria, data isolation, reporting, and known limitations.
+ownership, failure triage, execution criteria, data isolation, reporting,
+known limitations, and industry references.
 
 | Suite area | Scenarios and expected checks | Spec |
 | --- | --- | --- |
