@@ -24,6 +24,45 @@ Playwright, from isolated test design to CI results and HTML reports.
 | [Restful Booker API](https://restful-booker.herokuapp.com/apidoc/index.html) | API | Checks health, list/search by names and dates, create/read, invalid payloads, authentication, authorized and rejected writes, updates, deletion and repeated operations, JSON Schema contracts, and cleanup. |
 | [TodoMVC](https://demo.playwright.dev/todomvc/#/) | UI | Adds and rejects tasks, completes/reactivates tasks, edits/cancels edits, filters, clears completed tasks, deletes tasks, persists state, supports keyboard use, checks accessible controls and WCAG contrast, and compares visual states. |
 
+## Test inventory
+
+The suite currently has **29 API scenarios** and **22 UI scenarios**. The UI
+scenarios run in four projects, for **117 configured test executions**. Read
+the comments and test titles in the linked spec files for each individual case;
+`npx playwright test --list` shows each case expanded by project.
+
+See the [QA test plan](docs/test-plan.md) for scope, risk, environments,
+execution criteria, data isolation, reporting, and known limitations.
+
+| Suite area | Scenarios and expected checks | Spec |
+| --- | --- | --- |
+| API availability and discovery | `GET /ping`; list booking IDs; retrieve known and unknown bookings. | [API spec](tests/api/booking.spec.ts) |
+| API booking data and search | Create/read bookings; filter by guest name and stay dates; verify the check-in cutoff. | [API spec](tests/api/booking.spec.ts) |
+| API authentication and writes | Valid, missing, and invalid credentials/tokens; authorized and rejected `PUT`, `PATCH`, and `DELETE`; verify state after mutations. | [API spec](tests/api/booking.spec.ts) |
+| API validation and lifecycle | Missing fields, malformed or impossible dates, wrong types/nulls, unknown IDs, repeated delete, and update-after-delete. Tests that expose demo API mismatches are marked expected failures. | [API spec](tests/api/booking.spec.ts) |
+| API contracts and cleanup | JSON Schemas for booking, booking-ID list, and auth responses; valid/invalid mock fixtures; cleanup of API-created bookings. | [API spec](tests/api/booking.spec.ts) |
+| UI availability and task entry | Demo response; add tasks; reject empty/whitespace input; allow duplicate titles. | [UI spec](tests/ui/todomvc.spec.ts) |
+| UI task lifecycle | Complete/reactivate, edit/save/cancel, remove blank edits, delete, reload persistence, and remaining-task count. | [UI spec](tests/ui/todomvc.spec.ts) |
+| UI filters and keyboard | All/Active/Completed filters, clear completed without removing active tasks, keyboard completion/clear, and accessible control names. | [UI spec](tests/ui/todomvc.spec.ts) |
+| UI accessibility and visuals | axe-core WCAG 2.1 A/AA scan through task states; empty and mixed-task screenshot baselines. | [UI spec](tests/ui/todomvc.spec.ts) |
+
+### Known expected failures
+
+These are checks against third-party demos, not defects this repository can
+fix. They assert the desired behavior and retain evidence when the public
+service differs:
+
+| Report | Observed mismatch |
+| --- | --- |
+| [API-01](bug-reports/API-01-missing-required-fields.md) | Missing required booking fields return HTTP 500 instead of 400. |
+| [API-02](bug-reports/API-02-invalid-dates-accepted.md) | Malformed date strings are accepted. |
+| [API-03](bug-reports/API-03-checkout-before-checkin.md) | Checkout before check-in is accepted. |
+| [API-04](bug-reports/API-04-invalid-field-types.md) | Invalid field types/null values are accepted or mishandled. |
+| [API-05](bug-reports/API-05-unknown-booking-put.md) | PUT for an unknown booking returns HTTP 405 instead of 404. |
+| [API-06](bug-reports/API-06-repeat-delete.md) | Repeated deletion returns HTTP 405 instead of 404. |
+| [API-07](bug-reports/API-07-update-deleted-booking.md) | Updating a deleted booking returns HTTP 405 instead of 404. |
+| [UI-01](bug-reports/UI-01-todomvc-color-contrast.md) | axe-core reports WCAG color-contrast violations in TodoMVC. |
+
 ## Run locally
 
 Requires Node.js 22.12 or later.
@@ -109,5 +148,7 @@ npx playwright test tests/ui/todomvc.spec.ts --project=mobile-chromium
 
 ## Roadmap
 
-- Add broader keyboard, screen-reader, and manual accessibility checks. The
-  current axe scan identifies a known color-contrast issue in the public demo.
+- Perform a manual screen-reader assessment of task creation, status changes,
+  filters, editing, and deletion with VoiceOver/Safari and NVDA/Firefox or
+  Chrome. The automated axe scan identifies a known contrast issue in the
+  public demo.
