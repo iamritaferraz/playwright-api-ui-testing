@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import Ajv, { type ValidateFunction } from 'ajv';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 
 type Booking = {
@@ -12,6 +13,81 @@ type Booking = {
   };
   additionalneeds: string;
 };
+
+type BookingResponse = {
+  bookingid: number;
+  booking: Booking;
+};
+
+type BookingId = { bookingid: number };
+type AuthTokenResponse = { token: string };
+type AuthErrorResponse = { reason: string };
+
+const bookingSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['firstname', 'lastname', 'totalprice', 'depositpaid', 'bookingdates', 'additionalneeds'],
+  properties: {
+    firstname: { type: 'string' },
+    lastname: { type: 'string' },
+    totalprice: { type: 'number' },
+    depositpaid: { type: 'boolean' },
+    bookingdates: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['checkin', 'checkout'],
+      properties: {
+        checkin: { type: 'string' },
+        checkout: { type: 'string' },
+      },
+    },
+    additionalneeds: { type: 'string' },
+  },
+} as const;
+
+const bookingResponseSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['bookingid', 'booking'],
+  properties: {
+    bookingid: { type: 'integer' },
+    booking: bookingSchema,
+  },
+} as const;
+
+const bookingIdsSchema = {
+  type: 'array',
+  items: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['bookingid'],
+    properties: { bookingid: { type: 'integer' } },
+  },
+} as const;
+
+const authTokenSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['token'],
+  properties: { token: { type: 'string', minLength: 1 } },
+} as const;
+
+const authErrorSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['reason'],
+  properties: { reason: { type: 'string', minLength: 1 } },
+} as const;
+
+const validateBooking = new Ajv({ allErrors: true }).compile<Booking>(bookingSchema);
+const validateBookingResponse = new Ajv({ allErrors: true }).compile<BookingResponse>(bookingResponseSchema);
+const validateBookingIds = new Ajv({ allErrors: true }).compile<BookingId[]>(bookingIdsSchema);
+const validateAuthToken = new Ajv({ allErrors: true }).compile<AuthTokenResponse>(authTokenSchema);
+const validateAuthError = new Ajv({ allErrors: true }).compile<AuthErrorResponse>(authErrorSchema);
+
+function assertSchema<T>(validator: ValidateFunction<T>, value: unknown): asserts value is T {
+  expect(validator(value), JSON.stringify(validator.errors)).toBe(true);
+}
 
 function makeBooking(): Booking {
   const suffix = randomUUID().replaceAll('-', '').slice(0, 12);
@@ -31,14 +107,32 @@ function makeBooking(): Booking {
 
 const createdBookingIds = new Set<number>();
 
-async function createBooking(request: APIRequestContext, booking = makeBooking()) {
+async function postBooking(request: APIRequestContext, booking: unknown) {
   const response = await request.post('/booking', { data: booking });
+  if (response.status() === 200) {
+    const body: unknown = await response.json();
+    if (
+      typeof body === 'object' &&
+      body !== null &&
+      'bookingid' in body &&
+      typeof body.bookingid === 'number'
+    ) {
+      createdBookingIds.add(body.bookingid);
+    }
+  }
+
+  return response;
+}
+
+async function createBooking(request: APIRequestContext, booking = makeBooking()) {
+  const response = await postBooking(request, booking);
   expect(response.status()).toBe(200);
 
-  const result: { bookingid: number; booking: Booking } = await response.json();
+  const body: unknown = await response.json();
+  assertSchema(validateBookingResponse, body);
+  const result = body;
   expect(result.bookingid).toEqual(expect.any(Number));
   expect(result.booking).toEqual(booking);
-  createdBookingIds.add(result.bookingid);
 
   return { id: result.bookingid, booking };
 }
@@ -46,13 +140,18 @@ async function createBooking(request: APIRequestContext, booking = makeBooking()
 test.afterEach(async ({ request }) => {
   if (createdBookingIds.size === 0) return;
 
+  const ids = [...createdBookingIds];
+  createdBookingIds.clear();
   const token = await getAuthToken(request);
-  for (const id of createdBookingIds) {
-    await request.delete(`/booking/${id}`, {
+  for (const id of ids) {
+    const response = await request.delete(`/booking/${id}`, {
       headers: { Cookie: `token=${token}` },
     });
+    expect([201, 404, 405]).toContain(response.status());
+
+    const getResponse = await request.get(`/booking/${id}`);
+    expect(getResponse.status()).toBe(404);
   }
-  createdBookingIds.clear();
 });
 
 async function getAuthToken(request: APIRequestContext) {
@@ -61,11 +160,35 @@ async function getAuthToken(request: APIRequestContext) {
   });
   expect(response.status()).toBe(200);
 
-  const result: { token: string } = await response.json();
+  const body: unknown = await response.json();
+  assertSchema(validateAuthToken, body);
+  const result = body;
   expect(result.token).toEqual(expect.any(String));
 
   return result.token;
 }
+
+// Verifies the JSON Schema accepts a valid mock response and rejects malformed fields.
+test('booking response schema validates mock contract fixtures', async () => {
+  const validMockResponse: BookingResponse = {
+    bookingid: 42,
+    booking: {
+      firstname: 'Mock',
+      lastname: 'Guest',
+      totalprice: 150,
+      depositpaid: true,
+      bookingdates: { checkin: '2027-01-06', checkout: '2027-01-10' },
+      additionalneeds: 'Breakfast',
+    },
+  };
+  const invalidMockResponse: unknown = {
+    ...validMockResponse,
+    booking: { ...validMockResponse.booking, totalprice: 'one hundred fifty' },
+  };
+
+  expect(validateBookingResponse(validMockResponse)).toBe(true);
+  expect(validateBookingResponse(invalidMockResponse)).toBe(false);
+});
 
 // Confirms the health endpoint returns the API's expected success response.
 test('GET /ping reports that the API is healthy', async ({ request }) => {
@@ -81,7 +204,9 @@ test('GET /booking returns a JSON list of booking IDs', async ({ request }) => {
   const response = await request.get('/booking');
 
   expect(response.status()).toBe(200);
-  const bookings: Array<{ bookingid: number }> = await response.json();
+  const body: unknown = await response.json();
+  assertSchema(validateBookingIds, body);
+  const bookings = body;
   expect(bookings).toContainEqual({ bookingid: created.id });
 });
 
@@ -94,9 +219,7 @@ test('POST /booking creates a booking and returns its ID and data', async ({ req
 test('POST /booking rejects a booking missing required fields', async ({ request }) => {
   test.fail(true, 'The demo API currently responds with HTTP 500 for this invalid payload.');
 
-  const response = await request.post('/booking', {
-    data: { firstname: 'Incomplete' },
-  });
+  const response = await postBooking(request, { firstname: 'Incomplete' });
 
   expect(response.status()).toBe(400);
 });
@@ -112,7 +235,7 @@ test('POST /booking rejects malformed booking dates', async ({ request }) => {
       checkout: 'also-not-a-date',
     },
   };
-  const response = await request.post('/booking', { data: malformedBooking });
+  const response = await postBooking(request, malformedBooking);
   let createdId: number | undefined;
 
   try {
@@ -125,9 +248,11 @@ test('POST /booking rejects malformed booking dates', async ({ request }) => {
   } finally {
     if (createdId !== undefined) {
       const token = await getAuthToken(request);
-      await request.delete(`/booking/${createdId}`, {
+      const deleteResponse = await request.delete(`/booking/${createdId}`, {
         headers: { Cookie: `token=${token}` },
       });
+      expect(deleteResponse.status()).toBe(201);
+      createdBookingIds.delete(createdId);
 
       const getResponse = await request.get(`/booking/${createdId}`);
       expect(getResponse.status()).toBe(404);
@@ -142,7 +267,9 @@ test('POST /auth reports invalid credentials in its JSON response', async ({ req
   });
 
   expect(response.status()).toBe(200);
-  expect(await response.json()).toEqual({ reason: 'Bad credentials' });
+  const body: unknown = await response.json();
+  assertSchema(validateAuthError, body);
+  expect(body).toEqual({ reason: 'Bad credentials' });
 });
 
 // Confirms an existing booking can be retrieved by ID with its complete data.
@@ -307,6 +434,7 @@ test('DELETE /booking/:id removes an authenticated booking', async ({ request })
 
   expect(deleteResponse.status()).toBe(201);
   expect(await deleteResponse.text()).toBe('Created');
+  createdBookingIds.delete(created.id);
 
   const getResponse = await request.get(`/booking/${created.id}`);
   expect(getResponse.status()).toBe(404);
@@ -324,7 +452,7 @@ test('POST /booking rejects a checkout before check-in', async ({ request }) => 
     },
   };
 
-  const response = await request.post('/booking', { data: invalidBooking });
+  const response = await postBooking(request, invalidBooking);
   expect(response.status()).toBe(400);
 });
 
@@ -338,7 +466,7 @@ test('POST /booking rejects wrong field types and null values', async ({ request
     depositpaid: null,
   };
 
-  const response = await request.post('/booking', { data: invalidBooking });
+  const response = await postBooking(request, invalidBooking);
   expect(response.status()).toBe(400);
 });
 
@@ -347,7 +475,9 @@ test('POST /auth rejects missing credentials', async ({ request }) => {
   const response = await request.post('/auth', { data: {} });
 
   expect(response.status()).toBe(200);
-  expect(await response.json()).toEqual({ reason: 'Bad credentials' });
+  const body: unknown = await response.json();
+  assertSchema(validateAuthError, body);
+  expect(body).toEqual({ reason: 'Bad credentials' });
 });
 
 // Confirms a PUT with an invalid authentication token is rejected.
@@ -425,5 +555,42 @@ test('POST /booking and GET /booking/:id return JSON response contracts', async 
 
   expect(getResponse.status()).toBe(200);
   expect(getResponse.headers()['content-type']).toContain('application/json');
-  expect(await getResponse.json()).toEqual(created.booking);
+  const responseBody: unknown = await getResponse.json();
+  assertSchema(validateBooking, responseBody);
+  expect(responseBody).toEqual(created.booking);
+});
+
+// Confirms a deleted booking cannot be deleted a second time.
+test('DELETE /booking/:id returns 404 when deleting the same booking twice', async ({ request }) => {
+  test.fail(true, 'The demo API currently responds with HTTP 405 for a second deletion.');
+
+  const created = await createBooking(request);
+  const token = await getAuthToken(request);
+  const headers = { Cookie: `token=${token}` };
+
+  const firstDelete = await request.delete(`/booking/${created.id}`, { headers });
+  expect(firstDelete.status()).toBe(201);
+  createdBookingIds.delete(created.id);
+
+  const secondDelete = await request.delete(`/booking/${created.id}`, { headers });
+  expect(secondDelete.status()).toBe(404);
+});
+
+// Confirms a deleted booking cannot be updated afterward.
+test('PATCH /booking/:id returns 404 after the booking has been deleted', async ({ request }) => {
+  test.fail(true, 'The demo API currently responds with HTTP 405 when updating a deleted booking.');
+
+  const created = await createBooking(request);
+  const token = await getAuthToken(request);
+  const headers = { Cookie: `token=${token}` };
+
+  const deleteResponse = await request.delete(`/booking/${created.id}`, { headers });
+  expect(deleteResponse.status()).toBe(201);
+  createdBookingIds.delete(created.id);
+
+  const updateResponse = await request.patch(`/booking/${created.id}`, {
+    headers,
+    data: { firstname: 'UpdatedAfterDelete' },
+  });
+  expect(updateResponse.status()).toBe(404);
 });

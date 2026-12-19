@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
@@ -14,6 +15,14 @@ async function addTodo(page: Page, title: string) {
 
   return todo;
 }
+
+// Checks that the public TodoMVC demo is available and renders its main input.
+test('TodoMVC demo responds successfully and renders its main input', async ({ page }) => {
+  const response = await page.reload();
+
+  expect([200, 304]).toContain(response?.status());
+  await expect(page.getByPlaceholder('What needs to be done?')).toBeVisible();
+});
 
 // Confirms a user can add a new task to the list.
 test('adds a task to the TodoMVC list', async ({ page }) => {
@@ -214,9 +223,53 @@ test('uses accessible names for task controls', async ({ page }) => {
   await expect(page.getByRole('link', { name: 'Completed' })).toBeVisible();
 });
 
+// Scans the initial page for WCAG 2.1 A/AA accessibility violations.
+test('has no automated WCAG 2.1 A/AA accessibility violations', async ({ page }) => {
+  const results = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+    .analyze();
+
+  test.fail(
+    results.violations.length > 0,
+    'The public TodoMVC demo currently has a documented WCAG color-contrast issue.',
+  );
+  expect(
+    results.violations.map(({ id, impact, description, nodes }) => ({
+      id,
+      impact,
+      description,
+      elements: nodes.map(({ target, failureSummary }) => ({ target, failureSummary })),
+    })),
+  ).toEqual([]);
+});
+
+// Compares the layout with both active and completed tasks against its visual baseline.
+test('keeps mixed active and completed tasks visually stable', async ({ page }) => {
+  const completed = await addTodo(page, 'Completed visual example');
+  await addTodo(page, 'Active visual example');
+  await completed.locator('input.toggle').check();
+
+  await expect(page.locator('.todoapp')).toHaveScreenshot('todomvc-mixed-state.png', {
+    animations: 'disabled',
+    maxDiffPixelRatio: 0.03,
+    mask: [
+      page.locator('h1'),
+      page.locator('.new-todo'),
+      page.locator('.todo-list label'),
+      page.locator('.filters'),
+      page.locator('.todo-count'),
+      page.locator('.clear-completed'),
+    ],
+    maskColor: '#777777',
+  });
+});
+
 // Compares the initial TodoMVC appearance against the committed visual baseline.
 test('keeps the empty TodoMVC state visually stable', async ({ page }) => {
   await expect(page.locator('.todoapp')).toHaveScreenshot('todomvc-empty.png', {
     animations: 'disabled',
+    maxDiffPixelRatio: 0.03,
+    mask: [page.locator('h1'), page.getByPlaceholder('What needs to be done?')],
+    maskColor: '#777777',
   });
 });

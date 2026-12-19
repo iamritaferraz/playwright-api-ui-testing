@@ -13,25 +13,31 @@ Playwright, from isolated test design to CI results and HTML reports.
   the suite automatically on pushes and pull requests.
 - **Coverage:** API scenarios exercise Restful Booker; UI flows exercise TodoMVC
   across Chromium, Firefox, WebKit, and mobile Chromium.
-- **Results:** Each run produces test results and a downloadable HTML report
-  that makes failures easier to investigate.
+- **Results:** Each run produces HTML, JUnit, and JSON results, failure
+  diagnostics, and downloadable evidence. Main-branch and scheduled runs update
+  the QA trend dashboard.
 
 ## What is tested
 
 | Target | Test type | What the test verifies |
 | --- | --- | --- |
-| [Restful Booker API](https://restful-booker.herokuapp.com/apidoc/index.html) | API | Checks health, list/search by names and dates, create/read, invalid payloads, authentication, authorized and rejected writes, updates, deletion, response contracts, and cleanup. |
-| [TodoMVC](https://demo.playwright.dev/todomvc/#/) | UI | Adds and rejects tasks, completes/reactivates tasks, edits/cancels edits, filters, clears completed tasks, deletes tasks, persists state, supports keyboard use, checks accessible controls, and compares a visual baseline. |
+| [Restful Booker API](https://restful-booker.herokuapp.com/apidoc/index.html) | API | Checks health, list/search by names and dates, create/read, invalid payloads, authentication, authorized and rejected writes, updates, deletion and repeated operations, JSON Schema contracts, and cleanup. |
+| [TodoMVC](https://demo.playwright.dev/todomvc/#/) | UI | Adds and rejects tasks, completes/reactivates tasks, edits/cancels edits, filters, clears completed tasks, deletes tasks, persists state, supports keyboard use, checks accessible controls and WCAG contrast, and compares visual states. |
 
 ## Run locally
 
-Requires Node.js 22 or later.
+Requires Node.js 22.12 or later.
 
 ```sh
 npm ci
 npx playwright install --with-deps chromium firefox webkit
 npm test
 ```
+
+Tests use one CI retry, 30-second test timeouts, traces and videos retained on
+failure, and screenshots captured on failure. Locally, retries are disabled.
+Every run writes HTML, JUnit, and JSON results to `playwright-report/` and
+`test-results/`.
 
 After a test run, open the HTML report locally with `npm run report`.
 
@@ -49,18 +55,39 @@ npx playwright test tests/ui/todomvc.spec.ts --project=mobile-chromium
 
 - API tests live in `tests/api/booking.spec.ts`. API-created bookings are
   tracked and removed in test cleanup so scenarios do not leave shared state.
+  Mock contract fixtures verify that the JSON Schema accepts valid responses
+  and rejects malformed ones without calling the live API.
 - UI tests live in `tests/ui/todomvc.spec.ts`. Each test starts with a fresh
   Playwright browser context and direct TodoMVC navigation.
 - Chromium runs the API suite once. TodoMVC runs in Chromium, Firefox, WebKit,
   and a mobile Chromium viewport.
+- Booking, booking-ID list, and authentication responses are checked against
+  JSON Schemas. The UI suite runs axe-core WCAG 2.1 A/AA checks and screenshot
+  comparisons for empty and mixed-task states.
 - Live third-party demo services remain the source of truth for integration
   checks. External availability or behavior may therefore affect a run.
+
+## CI evidence and trend dashboard
+
+- Pull requests and pushes run the full suite. A weekly schedule and manual
+  `workflow_dispatch` run also check the public demo services.
+- CI uploads the HTML report, JUnit/JSON results, traces, screenshots, and
+  videos as a 90-day artifact.
+- Main-branch, scheduled, and manual runs dispatched on `main` publish a
+  pass-rate chart and up to 100 run summaries to GitHub Pages. Set **Settings
+  → Pages → Build and deployment → Source** to **GitHub Actions** so the
+  workflow can publish the trend dashboard at
+  `https://iamritaferraz.github.io/playwright-api-ui-testing/`.
+- Pull requests do not publish Pages or require deployment permissions.
+- After running tests locally, `npm run qa:trend` builds `site/index.html` from
+  the latest JSON result and available history.
 
 ## Evidence
 
 - **Latest CI result:** [View Playwright workflow runs](https://github.com/iamritaferraz/playwright-api-ui-testing/actions/workflows/playwright.yml). Open the newest run to see its test result.
-- **HTML report:** Download the `playwright-report-<run_number>` artifact from that run's **Artifacts** section. Reports are retained for 30 days. The report for these local test runs can also be opened with `npm run report`.
-- **Bug reports:** [API-01 — Missing required fields return HTTP 500](bug-reports/API-01-missing-required-fields.md), [API-02 — Invalid dates are accepted](bug-reports/API-02-invalid-dates-accepted.md), [API-03 — Checkout before check-in is accepted](bug-reports/API-03-checkout-before-checkin.md), and [API-04 — Invalid field types are mishandled](bug-reports/API-04-invalid-field-types.md). These have expected-failure checks in the [API test file](tests/api/booking.spec.ts); the CI HTML report records the observed results.
+- **HTML and test evidence:** Download the `playwright-results-<run_number>` artifact from the workflow run's **Artifacts** section. Reports and failure evidence are retained for 90 days. Local reports can be opened with `npm run report`.
+- **Trend dashboard:** [Playwright QA trends](https://iamritaferraz.github.io/playwright-api-ui-testing/).
+- **Known issues:** [API-01](bug-reports/API-01-missing-required-fields.md), [API-02](bug-reports/API-02-invalid-dates-accepted.md), [API-03](bug-reports/API-03-checkout-before-checkin.md), [API-04](bug-reports/API-04-invalid-field-types.md), [API-05](bug-reports/API-05-unknown-booking-put.md), [API-06](bug-reports/API-06-repeat-delete.md), [API-07](bug-reports/API-07-update-deleted-booking.md), and [UI-01](bug-reports/UI-01-todomvc-color-contrast.md). Expected-failure checks preserve evidence without hiding demo-service mismatches.
 
 ## Testing decisions
 
@@ -69,7 +96,7 @@ npx playwright test tests/ui/todomvc.spec.ts --project=mobile-chromium
 - **API reliability:** Health and authentication checks cover behaviors clients
   depend on to use the API safely.
 - **Validation:** Invalid API payloads and authorization failures exercise
-  negative paths. Known mismatches in the third-party demo API are documented in
+  negative paths. Known mismatches in the third-party demos are documented in
   `bug-reports/` and represented by expected-failure checks.
 - **User behavior:** TodoMVC flows cover creating, completing, filtering, and
   deleting tasks. Playwright locators and auto-waiting assertions verify the UI
@@ -80,17 +107,5 @@ npx playwright test tests/ui/todomvc.spec.ts --project=mobile-chromium
 
 ## Roadmap
 
-- Add Playwright failure diagnostics: retain traces on failure, capture
-  screenshots and videos, and define timeout/retry settings for useful CI
-  triage.
-- Add scheduled and manual CI runs so external service changes are detected
-  even without source pushes or pull requests.
-- Publish JUnit and/or JSON reports for dashboards and issue-management tools.
-- Add long-term test-result trend storage and historical pass/fail metrics.
-- Add a retry policy that distinguishes transient demo-service failures from
-  reproducible application defects.
-- Add HTTP response-schema validation for every API operation.
-- Add service-availability checks and mock-backed contract tests to reduce
-  dependence on live external state.
-- Add visual baselines for Firefox and WebKit/mobile states where rendering is
-  intentionally browser-specific.
+- Add broader keyboard, screen-reader, and manual accessibility checks. The
+  current axe scan identifies a known color-contrast issue in the public demo.

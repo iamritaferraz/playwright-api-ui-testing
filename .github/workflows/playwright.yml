@@ -3,13 +3,22 @@ name: Playwright tests
 on:
   push:
   pull_request:
+  schedule:
+    - cron: '17 8 * * 1'
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: qa-trends-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    outputs:
+      trend-ready: ${{ steps.trend.outcome == 'success' }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -26,14 +35,73 @@ jobs:
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium firefox webkit
 
+      - name: Download previous QA trend history
+        env:
+          QA_HISTORY_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/history.json
+        run: |
+          mkdir -p test-results
+          status=$(curl --silent --show-error --location --output test-results/qa-history.json --write-out '%{http_code}' "$QA_HISTORY_URL" || true)
+          if [ "$status" = "404" ]; then
+            printf '[]\n' > test-results/qa-history.json
+          elif [ "$status" != "200" ]; then
+            echo "Could not load previous QA history (HTTP $status)." >&2
+            exit 1
+          fi
+
       - name: Run tests
+        id: run-tests
         run: npm test
 
-      - name: Upload HTML report
+      - name: Build QA trend dashboard
+        id: trend
+        if: always() && steps.run-tests.outcome != 'skipped'
+        run: npm run qa:trend
+
+      - name: Upload HTML report and test evidence
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-report-${{ github.run_number }}
-          path: playwright-report/
+          name: playwright-results-${{ github.run_number }}
+          path: |
+            playwright-report/
+            test-results/
           if-no-files-found: warn
-          retention-days: 30
+          retention-days: 90
+
+      - name: Upload QA trend dashboard
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-trend-site-${{ github.run_number }}
+          path: site/
+          if-no-files-found: warn
+          retention-days: 7
+
+  deploy-trends:
+    if: always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.test.outputs.trend-ready == 'true'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Download QA trend dashboard
+        uses: actions/download-artifact@v7
+        with:
+          name: qa-trend-site-${{ github.run_number }}
+          path: site/
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: site/
+
+      - name: Deploy QA trend dashboard
+        id: deployment
+        uses: actions/deploy-pages@v4
