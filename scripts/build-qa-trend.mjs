@@ -1,7 +1,7 @@
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 
 const resultsPath = 'test-results/results.json';
-const historyPath = 'test-results/qa-history.json';
+const historyPath = process.env.QA_HISTORY_PATH ?? 'test-results/qa-history.json';
 const outputDirectory = 'site';
 
 const report = JSON.parse(await readFile(resultsPath, 'utf8'));

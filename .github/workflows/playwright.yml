@@ -39,10 +39,10 @@ jobs:
         env:
           QA_HISTORY_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/history.json
         run: |
-          mkdir -p test-results
-          status=$(curl --silent --show-error --location --output test-results/qa-history.json --write-out '%{http_code}' "$QA_HISTORY_URL" || true)
+          mkdir -p qa-history
+          status=$(curl --silent --show-error --location --output qa-history/history.json --write-out '%{http_code}' "$QA_HISTORY_URL" || true)
           if [ "$status" = "404" ]; then
-            printf '[]\n' > test-results/qa-history.json
+            printf '[]\n' > qa-history/history.json
           elif [ "$status" != "200" ]; then
             echo "Could not load previous QA history (HTTP $status)." >&2
             exit 1
@@ -55,6 +55,8 @@ jobs:
       - name: Build QA trend dashboard
         id: trend
         if: always() && steps.run-tests.outcome != 'skipped'
+        env:
+          QA_HISTORY_PATH: qa-history/history.json
         run: npm run qa:trend
 
       - name: Upload HTML report and test evidence
